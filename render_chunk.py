@@ -19,8 +19,10 @@ cfg = {"voice": {"provider": "edge", "speed": 1.0, "edge_voice": "en-US-AndrewNe
        "blender": os.environ["BLENDER"], "render_jobs": 1}
 json.dump(cfg, open(os.path.join(root, "settings.json"), "w"))
 
-env = dict(os.environ, SEG=seg, LIBGL_ALWAYS_SOFTWARE="1",
-           GALLIUM_DRIVER="llvmpipe", EGL_PLATFORM="surfaceless")
+env = dict(os.environ, SEG=seg)
+if sys.platform.startswith("linux"):
+    env.update(LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe",
+               EGL_PLATFORM="surfaceless")
 cmd = [sys.executable, "-u", os.path.join(root, "bounce/run.py"),
        os.path.join(clip, "story.py"), "--fps", "24", "--res", "1080x1920",
        "--samples", "12", "--quality", "final", "--sheet-only",
