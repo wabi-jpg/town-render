@@ -54,7 +54,7 @@ jobs:
       - name: render chunk
         env:
           SLUG: ${{ inputs.slug }}
-          SEG: ${{ inputs.seg }}
+          SEG: ${{ matrix.chunk.seg }}
           START: ${{ matrix.chunk.start }}
           END: ${{ matrix.chunk.end }}
           BLENDER: ${{ github.workspace }}/blender-5.0.1-linux-x64/blender
@@ -64,6 +64,6 @@ jobs:
           ls chunk_out/frames | head; ls chunk_out/frames | wc -l
       - uses: actions/upload-artifact@v4
         with:
-          name: frames-${{ inputs.slug }}-seg${{ inputs.seg }}-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          name: frames-${{ inputs.slug }}-seg${{ matrix.chunk.seg }}-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
           path: chunk_out/
           retention-days: 3
