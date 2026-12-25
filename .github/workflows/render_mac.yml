@@ -1,0 +1,60 @@
+name: render-mac
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        required: true
+        type: string
+      seg:
+        required: true
+        type: string
+      pkg_url:
+        required: true
+        type: string
+      pkg_name:
+        required: true
+        type: string
+      chunks:
+        required: true
+        type: string
+jobs:
+  render:
+    runs-on: macos-14
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJson(inputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup
+        run: |
+          echo "SETUP_START=$(date +%s)" >> $GITHUB_ENV
+          sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu; sysctl -n hw.memsize
+          system_profiler SPDisplaysDataType | head -20
+          python3 --version
+          pip3 install -q --break-system-packages numpy pillow opencv-python-headless || pip3 install -q numpy pillow opencv-python-headless
+          curl -sL -o blender.dmg https://mirrors.ocf.berkeley.edu/blender/release/Blender5.0/blender-5.0.1-macos-arm64.dmg
+          hdiutil attach blender.dmg -nobrowse -quiet
+          cp -R /Volumes/Blender/Blender.app ./Blender.app
+          hdiutil detach /Volumes/Blender -quiet || true
+          ./Blender.app/Contents/MacOS/Blender --version | head -1
+          curl -sL -o pkg.zip "${{ inputs.pkg_url }}"
+          mkdir -p engine && unzip -q -o pkg.zip -d engine
+          echo "SETUP_SECONDS=$(( $(date +%s) - SETUP_START ))" >> $GITHUB_ENV
+      - name: render chunk
+        env:
+          SLUG: ${{ inputs.slug }}
+          SEG: ${{ inputs.seg }}
+          START: ${{ matrix.chunk.start }}
+          END: ${{ matrix.chunk.end }}
+          BLENDER: ${{ github.workspace }}/Blender.app/Contents/MacOS/Blender
+        run: |
+          echo "setup_seconds=$SETUP_SECONDS"
+          python3 render_chunk.py
+          ls chunk_out/frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-mac-${{ inputs.slug }}-seg${{ inputs.seg }}-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          path: chunk_out/
+          retention-days: 3
