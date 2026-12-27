@@ -1,0 +1,59 @@
+name: render-copykid
+on:
+  workflow_dispatch:
+    inputs:
+      pkg_url:
+        required: true
+        type: string
+      chunks:
+        required: true
+        type: string
+        description: 'JSON list, e.g. [{"start":1,"end":26}]'
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJson(inputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup timing start
+        run: echo "SETUP_START=$(date +%s)" >> $GITHUB_ENV; nproc; free -g | head -2
+      - name: cache blender + pkg
+        uses: actions/cache@v4
+        with:
+          path: |
+            blender-4.5.2-linux-x64
+            pkg.zip
+          key: copykid-v1-${{ hashFiles('render_copykid.yml') }}-${{ inputs.pkg_url }}
+      - name: install deps + blender + pkg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri libxkbcommon0 libsm6 libxext6 libxrender1 libxi6 libxfixes3 > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          if [ ! -x blender-4.5.2-linux-x64/blender ]; then
+            curl -sL -o blender.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz
+            tar xf blender.tar.xz && rm blender.tar.xz
+          fi
+          ./blender-4.5.2-linux-x64/blender --version | head -1
+          if [ ! -f pkg.zip ]; then curl -sL -o pkg.zip "${{ inputs.pkg_url }}"; fi
+          ls -la pkg.zip
+          mkdir -p proj && unzip -q -o pkg.zip -d proj
+          ls proj/the_copy_kid
+          echo "SETUP_SECONDS=$(( $(date +%s) - SETUP_START )) frames ${{ matrix.chunk.start }}-${{ matrix.chunk.end }}"
+      - name: render chunk
+        env:
+          BLENDER: ${{ github.workspace }}/blender-4.5.2-linux-x64/blender
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: llvmpipe
+          EGL_PLATFORM: surfaceless
+        run: |
+          cd proj/the_copy_kid
+          time python3 render.py ${{ matrix.chunk.start }} ${{ matrix.chunk.end }}
+          ls frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-copykid-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          path: proj/the_copy_kid/frames/
+          retention-days: 3
