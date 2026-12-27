@@ -1,0 +1,55 @@
+name: render-spiderlady
+on:
+  workflow_dispatch:
+    inputs:
+      pkg_url:
+        required: true
+        type: string
+      chunks:
+        required: true
+        type: string
+        description: 'JSON list of 0-based frame ranges, e.g. [{"start":0,"end":141}]'
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJson(inputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup timing start
+        run: echo "SETUP_START=$(date +%s)" >> $GITHUB_ENV; nproc; free -g | head -2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: cache pkg + npm + browser
+        uses: actions/cache@v4
+        with:
+          path: |
+            pkg.zip
+            ~/.npm
+            proj/blocky-studio/node_modules/.remotion
+          key: spiderlady-v1-${{ inputs.pkg_url }}
+      - name: install deps + pkg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libatspi2.0-0t64 > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          if [ ! -f pkg.zip ]; then curl -sL -o pkg.zip "${{ inputs.pkg_url }}"; fi
+          ls -la pkg.zip
+          mkdir -p proj && unzip -q -o pkg.zip -d proj
+          cd proj/blocky-studio
+          npm ci --no-audit --no-fund 2>&1 | tail -3
+          echo "SETUP_SECONDS=$(( $(date +%s) - SETUP_START )) frames ${{ matrix.chunk.start }}-${{ matrix.chunk.end }}"
+      - name: render chunk
+        run: |
+          cd proj/blocky-studio
+          mkdir -p out
+          time npx remotion render src/index.ts Final out/chunk.mp4 --props=projects/spider-lady/final_noaudio.json --frames=${{ matrix.chunk.start }}-${{ matrix.chunk.end }} --gl=swangle --crf=16 --concurrency=2 --timeout=180000 2>&1 | tail -30
+          ls -la out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-spiderlady-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          path: proj/blocky-studio/out/chunk.mp4
+          retention-days: 3
