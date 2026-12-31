@@ -27,6 +27,7 @@ jobs:
       - name: Install chrome headless shell
         working-directory: engine
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           npx --yes @puppeteer/browsers install chrome-headless-shell@stable --path ./chrome
           echo '{"soft":true,"card":"swiftshader","lite":true}' > mode.json
           ffmpeg -version | head -1; node -v; ls bake | wc -l
