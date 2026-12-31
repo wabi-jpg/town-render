@@ -1,0 +1,52 @@
+name: render_aura
+on:
+  workflow_dispatch:
+    inputs:
+      slug: {description: slug, required: true}
+      pkg_url: {description: package url, required: true}
+      pkg_name: {description: package name, required: true}
+      film: {description: film file, required: true, default: "./film_shadow.js"}
+      chunks: {description: 'JSON list of [fromSec,toSec] pairs', required: true}
+jobs:
+  chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: ${{ fromJSON(inputs.chunks) }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Download package
+        run: |
+          curl -L --fail -o pkg.zip "${{ inputs.pkg_url }}"
+          mkdir -p engine && unzip -q pkg.zip -d engine
+          ls engine | head
+      - name: Install chrome headless shell
+        working-directory: engine
+        run: |
+          npx --yes @puppeteer/browsers install chrome-headless-shell@stable --path ./chrome
+          echo '{"soft":true,"card":"swiftshader","lite":true}' > mode.json
+          ffmpeg -version | head -1; node -v; ls bake | wc -l
+      - name: Render chunk
+        working-directory: engine
+        env:
+          LITE: "1"
+          S: "0.5"
+          Q: "1"
+          FPS: "24"
+          M: ${{ inputs.film }}
+        run: |
+          FROM="${{ matrix.chunk[0] }}"
+          TO="${{ matrix.chunk[1] }}"
+          echo "chunk $FROM to $TO"
+          time node render.mjs video "out/chunk_${FROM}_${TO}.mp4" 1 "$FROM" "$TO"
+          ls -lh out/
+          ffprobe -v error -show_entries format=duration -show_entries stream=width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 "out/chunk_${FROM}_${TO}.mp4" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aura-${{ inputs.slug }}-${{ matrix.chunk[0] }}-${{ matrix.chunk[1] }}
+          path: engine/out/chunk_*.mp4
+          retention-days: 3
