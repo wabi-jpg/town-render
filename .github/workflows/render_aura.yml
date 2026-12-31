@@ -42,6 +42,7 @@ jobs:
           FROM="${{ matrix.chunk[0] }}"
           TO="${{ matrix.chunk[1] }}"
           echo "chunk $FROM to $TO"
+          mkdir -p out
           time node render.mjs video "out/chunk_${FROM}_${TO}.mp4" 1 "$FROM" "$TO"
           ls -lh out/
           ffprobe -v error -show_entries format=duration -show_entries stream=width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 "out/chunk_${FROM}_${TO}.mp4" || true
